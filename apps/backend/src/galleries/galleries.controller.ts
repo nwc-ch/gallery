@@ -47,6 +47,8 @@ import { GalleryManagementService } from './gallery-management.service.js';
 import { CategoriesService } from './categories.service.js';
 import { UpdateGalleryCategoriesDto } from './category.dto.js';
 import { Category } from './category.entity.js';
+import { FoldersService } from './folders.service.js';
+import { MoveGalleryDto } from './folder.dto.js';
 
 @ApiTags('Galleries')
 @ApiCookieAuth()
@@ -61,6 +63,7 @@ export class GalleriesController {
     private readonly covers: GalleryCoverService,
     private readonly management: GalleryManagementService,
     private readonly categories: CategoriesService,
+    private readonly folders: FoldersService,
   ) {}
 
   @Get()
@@ -149,6 +152,29 @@ export class GalleriesController {
   ) {
     response.setHeader('Cache-Control', 'no-store');
     return this.categories.replace(id, body.categoryIds);
+  }
+
+  @Put(':id/folder')
+  @UseGuards(AdminGuard, SameOriginGuard)
+  @ApiOperation({ summary: 'Album in einen Ordner verschieben (nur Admin)' })
+  @ApiOkResponse({ type: Gallery })
+  @ApiBadRequestResponse()
+  @ApiForbiddenResponse()
+  @ApiNotFoundResponse()
+  move(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(
+      new ValidationPipe({
+        transform: true,
+        whitelist: true,
+        forbidNonWhitelisted: true,
+      }),
+    )
+    body: MoveGalleryDto,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    response.setHeader('Cache-Control', 'no-store');
+    return this.folders.move(id, body.folderId);
   }
 
   @Put(':id/cover')

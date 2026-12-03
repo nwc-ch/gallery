@@ -1,3 +1,5 @@
+import { Folder } from '../src/galleries/folder.entity.js';
+import { testFolderRepository } from './auth-test.modules.js';
 import { Category } from '../src/galleries/category.entity.js';
 import { testCategoryRepository } from './auth-test.modules.js';
 import { Test } from '@nestjs/testing';
@@ -54,6 +56,8 @@ describe('Gallery permissions and validation', () => {
   };
 
   beforeEach(async () => {
+    testFolderRepository.find.mockReset().mockResolvedValue([]);
+    testFolderRepository.findOneBy.mockReset().mockResolvedValue(null);
     testUsers.clear();
     testAlbumAccess.clear();
     vi.clearAllMocks();
@@ -107,6 +111,8 @@ describe('Gallery permissions and validation', () => {
       .useModule(TestDatabaseModule)
       .overrideModule(UsersModule)
       .useModule(TestUsersModule)
+      .overrideProvider(getRepositoryToken(Folder))
+      .useValue(testFolderRepository)
       .overrideProvider(getRepositoryToken(Category))
       .useValue(testCategoryRepository)
       .overrideProvider(getRepositoryToken(Gallery))
@@ -146,6 +152,107 @@ describe('Gallery permissions and validation', () => {
       .expect(302);
     return agent;
   }
+
+  it('protects folder management and album moves', async () => {
+    await request(app.getHttpServer()).get('/api/folders').expect(401);
+    const viewer = await login();
+    await viewer.get('/api/folders').expect(403);
+    await viewer
+      .post('/api/folders')
+      .set('X-Requested-With', 'Gallery')
+      .send({ name: 'Ferien' })
+      .expect(403);
+    await viewer
+      .put(`/api/galleries/${galleryId}/folder`)
+      .set('X-Requested-With', 'Gallery')
+      .send({ folderId: null })
+      .expect(403);
+    const admin = await login(UserRole.Admin);
+    await admin.post('/api/folders').send({ name: 'Ferien' }).expect(403);
+    await admin
+      .put(`/api/galleries/${galleryId}/folder`)
+      .send({ folderId: null })
+      .expect(403);
+  });
+
+  it('creates trimmed folders and validates folder names and move input', async () => {
+    const admin = await login(UserRole.Admin);
+    const result = await admin
+      .post('/api/folders')
+      .set('X-Requested-With', 'Gallery')
+      .send({ name: '  Ferien  ' })
+      .expect(201);
+    expect(result.body.name).toBe('Ferien');
+    for (const body of [
+      { name: '' },
+      { name: 'x'.repeat(81) },
+      { name: 42 },
+      { name: 'Ferien', extra: true },
+    ]) {
+      await admin
+        .post('/api/folders')
+        .set('X-Requested-With', 'Gallery')
+        .send(body)
+        .expect(400);
+    }
+    for (const body of [
+      {},
+      { folderId: '' },
+      { folderId: 42 },
+      { folderId: null, extra: true },
+    ]) {
+      await admin
+        .put(`/api/galleries/${galleryId}/folder`)
+        .set('X-Requested-With', 'Gallery')
+        .send(body)
+        .expect(400);
+    }
+  });
+
+  it('moves albums into folders and back, rejecting missing destinations', async () => {
+    const admin = await login(UserRole.Admin);
+    const folder = {
+      id: '18620211-b75e-4a8b-9394-ad89171f1136',
+      name: 'Ferien',
+    };
+    const album = {
+      id: galleryId,
+      title: 'Sommer',
+      folderId: null as string | null,
+    };
+    testGalleryRepository.findOneBy.mockResolvedValue(album);
+    await admin
+      .put(`/api/galleries/${galleryId}/folder`)
+      .set('X-Requested-With', 'Gallery')
+      .send({ folderId: folder.id })
+      .expect(404);
+    expect(testGalleryRepository.update).not.toHaveBeenCalled();
+    testFolderRepository.findOneBy.mockResolvedValue(folder);
+    testGalleryRepository.update.mockImplementation(
+      async (_criteria: object, patch: object) => {
+        Object.assign(album, patch);
+        return { affected: 1 };
+      },
+    );
+    const moved = await admin
+      .put(`/api/galleries/${galleryId}/folder`)
+      .set('X-Requested-With', 'Gallery')
+      .send({ folderId: folder.id })
+      .expect(200);
+    expect(moved.body.folderId).toBe(folder.id);
+    const restored = await admin
+      .put(`/api/galleries/${galleryId}/folder`)
+      .set('X-Requested-With', 'Gallery')
+      .send({ folderId: null })
+      .expect(200);
+    expect(restored.body.folderId).toBeNull();
+    testGalleryRepository.findOneBy.mockResolvedValueOnce(null as never);
+    await admin
+      .put(`/api/galleries/${galleryId}/folder`)
+      .set('X-Requested-With', 'Gallery')
+      .send({ folderId: folder.id })
+      .expect(404);
+  });
 
   it('allows only admins with same-origin protection to delete individual images', async () => {
     const path = `/api/galleries/${galleryId}/images/${imageId}`;

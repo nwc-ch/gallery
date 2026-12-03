@@ -16,6 +16,13 @@ export interface Gallery {
   coverImageId?: string | null;
   coverCrop?: CoverCrop | null;
   categories?: Category[];
+  folderId?: string | null;
+  folder?: Folder | null;
+}
+
+export interface Folder {
+  id: string;
+  name: string;
 }
 
 export interface Category {
@@ -48,6 +55,32 @@ export interface GalleryImages {
 
 @Injectable({ providedIn: 'root' })
 export class GalleriesService {
+  folders(): Promise<Folder[]> {
+    return firstValueFrom(this.http.get<Folder[]>('/api/folders'));
+  }
+
+  createFolder(name: string): Promise<Folder> {
+    return firstValueFrom(
+      this.http.post<Folder>(
+        '/api/folders',
+        { name },
+        {
+          headers: { 'X-Requested-With': 'Gallery' },
+        },
+      ),
+    );
+  }
+
+  move(id: string, folderId: string | null): Promise<Gallery> {
+    return firstValueFrom(
+      this.http.put<Gallery>(
+        `/api/galleries/${encodeURIComponent(id)}/folder`,
+        { folderId },
+        { headers: { 'X-Requested-With': 'Gallery' } },
+      ),
+    );
+  }
+
   categories(): Promise<Category[]> {
     return firstValueFrom(this.http.get<Category[]>('/api/categories'));
   }

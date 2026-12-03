@@ -1,3 +1,5 @@
+import { Folder } from '../dist/galleries/folder.entity.js';
+import { FoldersService } from '../dist/galleries/folders.service.js';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
@@ -72,6 +74,30 @@ await test('MariaDB: migrated schema matches entities and Google profiles are pe
       .findOneByOrFail({ id: gallery.id });
     assert.equal(stored.title, 'Meine Galerie');
     assert.equal(stored.createdById, id);
+    const folders = new FoldersService(
+      runner.manager.getRepository(Folder),
+      runner.manager.getRepository(Gallery),
+    );
+    const folder = await folders.create(`Ferien-${randomUUID()}`);
+    await assert.rejects(folders.create(folder.name), /existiert bereits/);
+    assert.equal(
+      (await folders.move(gallery.id, folder.id)).folderId,
+      folder.id,
+    );
+    assert.equal(
+      (await galleries.findOne(gallery.id)).folder.name,
+      folder.name,
+    );
+    await assert.rejects(
+      folders.move(gallery.id, randomUUID()),
+      /Ordner nicht gefunden/,
+    );
+    assert.equal((await galleries.findOne(gallery.id)).folderId, folder.id);
+    assert.equal((await folders.move(gallery.id, null)).folderId, null);
+    await folders.move(gallery.id, folder.id);
+    await runner.manager.getRepository(Folder).delete({ id: folder.id });
+    assert.equal((await galleries.findOne(gallery.id)).folderId, null);
+
     const objects = new Map();
     const imageService = new GalleryImagesService(
       runner.manager.getRepository(GalleryImage),

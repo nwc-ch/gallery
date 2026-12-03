@@ -220,6 +220,35 @@ select:focus-visible {
   margin: 0;
   padding: 24px 28px;
 }
+.folder-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 24px;
+}
+.folder-navigation button {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.folder-navigation [aria-pressed='true'] {
+  background: #354b36;
+  color: white;
+}
+.folder-form {
+  max-width: 480px;
+  padding: 0 20px 20px;
+  border: 1px solid #d7ddce;
+  border-radius: 7px;
+  margin-top: 16px;
+}
+.album-folder {
+  position: relative;
+  z-index: 1;
+  padding: 0 24px 24px;
+}
+.album-folder label {
+  margin-top: 0;
+}
 .gallery-card:has(a:hover) {
   border-color: #879b77;
   background: #f3f5ed;

@@ -14,6 +14,7 @@ import { User } from '../users/user.entity.js';
 import { GalleryImage } from './gallery-image.entity.js';
 import { CoverCropDto } from './gallery-cover.dto.js';
 import { Category } from './category.entity.js';
+import { Folder } from './folder.entity.js';
 
 @Entity('galleries')
 export class Gallery {
@@ -24,6 +25,18 @@ export class Gallery {
   @ApiProperty({ maxLength: 160 })
   @Column({ type: 'varchar', length: 160 })
   title!: string;
+
+  @ApiProperty({ type: String, format: 'uuid', nullable: true })
+  @Column({ type: 'uuid', nullable: true })
+  folderId!: string | null;
+
+  @ApiProperty({ type: () => Folder, nullable: true })
+  @ManyToOne(() => Folder, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({
+    name: 'folderId',
+    foreignKeyConstraintName: 'FK_galleries_folder',
+  })
+  folder!: Relation<Folder> | null;
 
   @ApiProperty({ type: () => Category, isArray: true })
   @ManyToMany(() => Category)

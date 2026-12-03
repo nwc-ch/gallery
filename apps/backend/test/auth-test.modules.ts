@@ -1,3 +1,4 @@
+import { Folder } from '../src/galleries/folder.entity.js';
 import { Module } from '@nestjs/common';
 import { UsersService } from '../src/users/users.service.js';
 import type { AuthUser } from '../src/auth/auth.types.js';
@@ -8,6 +9,16 @@ import { GalleryAccess } from '../src/galleries/gallery-access.entity.js';
 import { GalleryImage } from '../src/galleries/gallery-image.entity.js';
 import { Category } from '../src/galleries/category.entity.js';
 import type { FindOperator } from 'typeorm';
+
+export const testFolderRepository = {
+  find: vi.fn(async () => [] as Folder[]),
+  findOneBy: vi.fn(async (_criteria: object): Promise<Folder | null> => null),
+  create: vi.fn((data: object) => data),
+  save: vi.fn(async (data: object) => ({
+    id: '18620211-b75e-4a8b-9394-ad89171f1136',
+    ...data,
+  })),
+};
 
 export const testUsers = new Map<string, AuthUser>();
 export const testAlbumAccess = new Map<string, Set<string>>();
@@ -138,12 +149,15 @@ function testEntityManager() {
         return {
           findOne: async ({ where }: { where: { id: string } }) =>
             testGalleryRepository.findOneBy(where),
+          findOneOrFail: async ({ where }: { where: { id: string } }) =>
+            testGalleryRepository.findOneBy(where),
           update: testGalleryRepository.update,
           delete: testGalleryRepository.delete,
           save: testGalleryRepository.save,
         };
       if (entity === GalleryImage) return testImageRepository;
       if (entity === GalleryAccess) return testAccessRepository;
+      if (entity === Folder) return testFolderRepository;
       if (entity === Category) return testCategoryRepository;
       throw new Error('Unexpected repository');
     },

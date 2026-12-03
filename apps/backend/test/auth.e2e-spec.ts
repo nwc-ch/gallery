@@ -1,3 +1,5 @@
+import { Folder } from '../src/galleries/folder.entity.js';
+import { testFolderRepository } from './auth-test.modules.js';
 import { Category } from '../src/galleries/category.entity.js';
 import { testCategoryRepository } from './auth-test.modules.js';
 import { Test } from '@nestjs/testing';
@@ -38,6 +40,8 @@ describe('Google authentication', () => {
     const module = await Test.createTestingModule({ imports: [AppModule] })
       .overrideModule(DatabaseModule)
       .useModule(TestDatabaseModule)
+      .overrideProvider(getRepositoryToken(Folder))
+      .useValue(testFolderRepository)
       .overrideProvider(getRepositoryToken(Category))
       .useValue(testCategoryRepository)
       .overrideProvider(getRepositoryToken(Gallery))

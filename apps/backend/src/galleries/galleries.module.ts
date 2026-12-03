@@ -16,17 +16,27 @@ import { GalleryManagementService } from './gallery-management.service.js';
 import { Category } from './category.entity.js';
 import { CategoriesService } from './categories.service.js';
 import { CategoriesController } from './categories.controller.js';
+import { Folder } from './folder.entity.js';
+import { FoldersService } from './folders.service.js';
+import { FoldersController } from './folders.controller.js';
 
 @Module({
   imports: [
     AuthModule,
     UsersModule,
-    TypeOrmModule.forFeature([Gallery, GalleryImage, GalleryAccess, Category]),
+    TypeOrmModule.forFeature([
+      Gallery,
+      GalleryImage,
+      GalleryAccess,
+      Category,
+      Folder,
+    ]),
   ],
   controllers: [
     GalleriesController,
     GalleryImagesController,
     CategoriesController,
+    FoldersController,
   ],
   providers: [
     GalleriesService,
@@ -36,6 +46,7 @@ import { CategoriesController } from './categories.controller.js';
     GalleryCoverService,
     GalleryManagementService,
     CategoriesService,
+    FoldersService,
   ],
 })
 export class GalleriesModule {}

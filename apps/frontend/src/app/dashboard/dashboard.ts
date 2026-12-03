@@ -12,7 +12,7 @@ import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../auth/auth.service';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
-import { GalleriesService, Gallery } from './galleries.service';
+import { GalleriesService, Gallery, Folder } from './galleries.service';
 
 @Component({
   selector: 'app-dashboard',
@@ -27,6 +27,20 @@ export class Dashboard implements OnInit, OnDestroy {
   protected readonly error = signal('');
   private readonly galleryApi = inject(GalleriesService);
   protected readonly galleries = signal<Gallery[]>([]);
+  protected readonly folders = signal<Folder[]>([]);
+  protected readonly selectedFolder = signal('all');
+  protected readonly folderFormOpen = signal(false);
+  protected readonly folderSaving = signal(false);
+  protected readonly folderError = signal('');
+  protected readonly moving = signal<string | null>(null);
+  protected folderName = '';
+  protected readonly availableFolders = computed(() => {
+    const folders = new Map(this.folders().map((folder) => [folder.id, folder]));
+    for (const gallery of this.galleries()) {
+      if (gallery.folder) folders.set(gallery.folder.id, gallery.folder);
+    }
+    return [...folders.values()].sort((a, b) => a.name.localeCompare(b.name, 'de'));
+  });
   protected readonly loading = signal(true);
   protected readonly saving = signal(false);
   protected readonly success = signal('');
@@ -46,6 +60,7 @@ export class Dashboard implements OnInit, OnDestroy {
     const query = this.filter().trim().toLocaleLowerCase('de');
     return this.galleries().filter(
       (gallery) =>
+        (this.selectedFolder() === 'all' || (gallery.folderId ?? '') === this.selectedFolder()) &&
         gallery.title.toLocaleLowerCase('de').includes(query) &&
         (!this.categoryFilter() ||
           gallery.categories?.some((category) => category.id === this.categoryFilter())),
@@ -115,6 +130,9 @@ export class Dashboard implements OnInit, OnDestroy {
   async ngOnInit(): Promise<void> {
     try {
       this.galleries.set(this.sortGalleries(await this.galleryApi.list()));
+      if (this.auth.user()?.role === 'admin') {
+        this.folders.set(await this.galleryApi.folders());
+      }
       if (
         this.categoryFilter() &&
         !this.availableCategories().some((category) => category.id === this.categoryFilter())
@@ -152,6 +170,58 @@ export class Dashboard implements OnInit, OnDestroy {
       }
     } finally {
       this.saving.set(false);
+    }
+  }
+
+  protected async createFolder(): Promise<void> {
+    const name = this.folderName.trim();
+    if (this.folderSaving() || !name || name.length > 80) return;
+    this.folderSaving.set(true);
+    this.folderError.set('');
+    this.success.set('');
+    try {
+      const folder = await this.galleryApi.createFolder(name);
+      this.folders.update((folders) => [...folders, folder]);
+      this.folderName = '';
+      this.folderFormOpen.set(false);
+      this.success.set('Der Ordner wurde angelegt.');
+    } catch (error) {
+      this.folderError.set(
+        error instanceof HttpErrorResponse && error.status === 409
+          ? 'Ein Ordner mit diesem Namen existiert bereits.'
+          : 'Der Ordner konnte nicht angelegt werden. Bitte versuche es erneut.',
+      );
+      if (error instanceof HttpErrorResponse && [401, 403].includes(error.status)) {
+        await this.handleError(error, this.folderError());
+      }
+    } finally {
+      this.folderSaving.set(false);
+    }
+  }
+
+  protected async moveGallery(
+    gallery: Gallery,
+    value: string,
+    select: HTMLSelectElement,
+  ): Promise<void> {
+    if (this.moving() || (gallery.folderId ?? '') === value) return;
+    this.moving.set(gallery.id);
+    this.error.set('');
+    this.success.set('');
+    try {
+      const updated = await this.galleryApi.move(gallery.id, value || null);
+      this.galleries.update((items) =>
+        items.map((item) => (item.id === gallery.id ? updated : item)),
+      );
+      this.success.set('Das Album wurde verschoben.');
+    } catch (error) {
+      await this.handleError(
+        error,
+        'Das Album konnte nicht verschoben werden. Bitte versuche es erneut.',
+      );
+    } finally {
+      this.moving.set(null);
+      select.value = this.galleries().find((item) => item.id === gallery.id)?.folderId ?? '';
     }
   }
 

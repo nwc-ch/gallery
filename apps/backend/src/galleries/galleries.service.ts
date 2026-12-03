@@ -19,6 +19,7 @@ export class GalleriesService {
       return this.galleries
         .createQueryBuilder('gallery')
         .leftJoinAndSelect('gallery.categories', 'category')
+        .leftJoinAndSelect('gallery.folder', 'folder')
         .innerJoin(
           GalleryAccess,
           'access',
@@ -30,7 +31,7 @@ export class GalleriesService {
         .getMany();
     }
     return this.galleries.find({
-      relations: { categories: true },
+      relations: { categories: true, folder: true },
       order: { title: 'DESC', id: 'DESC' },
     });
   }
@@ -38,7 +39,7 @@ export class GalleriesService {
   async findOne(id: string): Promise<Gallery> {
     const gallery = await this.galleries.findOne({
       where: { id },
-      relations: { categories: true },
+      relations: { categories: true, folder: true },
     });
     if (!gallery) throw new NotFoundException('Galerie nicht gefunden.');
     return gallery;

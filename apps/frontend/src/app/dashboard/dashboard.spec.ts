@@ -7,7 +7,13 @@ import { Dashboard } from './dashboard';
 
 describe('Dashboard galleries', () => {
   const user = signal<AuthUser | null>(null);
-  const galleries = { list: vi.fn(), create: vi.fn() };
+  const galleries = {
+    list: vi.fn(),
+    create: vi.fn(),
+    folders: vi.fn(),
+    createFolder: vi.fn(),
+    move: vi.fn(),
+  };
 
   beforeEach(() => {
     localStorage.removeItem('gallery.album-title-filter');
@@ -27,6 +33,9 @@ describe('Dashboard galleries', () => {
     user.set({ id: 'google-id', email: 'test@example.invalid', name: 'Test User', role: 'user' });
     galleries.list.mockReset().mockResolvedValue([]);
     galleries.create.mockReset();
+    galleries.folders.mockReset().mockResolvedValue([]);
+    galleries.createFolder.mockReset();
+    galleries.move.mockReset();
     TestBed.configureTestingModule({
       imports: [Dashboard],
       providers: [
@@ -48,8 +57,89 @@ describe('Dashboard galleries', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
     return fixture;
   }
+
+  it('creates folders and moves albums into and out of them', async () => {
+    user.update((value) => ({ ...value!, role: 'admin' }));
+    const folder = { id: 'folder-id', name: 'Ferien' };
+    const album = { id: 'album-id', title: 'Sommer', folderId: null };
+    galleries.list.mockResolvedValue([album]);
+    galleries.createFolder.mockResolvedValue(folder);
+    const fixture = await render();
+    fixture.nativeElement.querySelector('.add-folder').click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const input = fixture.nativeElement.querySelector('#folder-name');
+    input.value = '  Ferien  ';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    fixture.nativeElement
+      .querySelector('#create-folder')
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(galleries.createFolder).toHaveBeenCalledExactlyOnceWith('Ferien');
+    const select = fixture.nativeElement.querySelector('.album-folder select');
+    galleries.move.mockResolvedValue({ ...album, folderId: folder.id, folder });
+    select.value = folder.id;
+    select.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(galleries.move).toHaveBeenLastCalledWith(album.id, folder.id);
+    const buttons = [
+      ...fixture.nativeElement.querySelectorAll('.folder-navigation button'),
+    ] as HTMLButtonElement[];
+    buttons.find((button) => button.textContent?.includes('Ohne Ordner'))!.click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.gallery-card')).toBeNull();
+    buttons.find((button) => button.textContent?.includes('Ferien'))!.click();
+    fixture.detectChanges();
+    galleries.move.mockResolvedValue(album);
+    const movedSelect = fixture.nativeElement.querySelector('.album-folder select');
+    movedSelect.value = '';
+    movedSelect.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(galleries.move).toHaveBeenLastCalledWith(album.id, null);
+    expect(fixture.nativeElement.querySelector('.gallery-card')).toBeNull();
+  });
+
+  it('restores the folder selection when moving fails', async () => {
+    user.update((value) => ({ ...value!, role: 'admin' }));
+    galleries.list.mockResolvedValue([{ id: 'album', title: 'Sommer', folderId: null }]);
+    galleries.folders.mockResolvedValue([{ id: 'folder', name: 'Ferien' }]);
+    galleries.move.mockRejectedValue(new Error('offline'));
+    const fixture = await render();
+    const select = fixture.nativeElement.querySelector('.album-folder select');
+    select.value = 'folder';
+    select.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(select.value).toBe('');
+    expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toContain(
+      'nicht verschoben',
+    );
+  });
+
+  it('shows viewers only folders attached to their visible albums', async () => {
+    galleries.list.mockResolvedValue([
+      {
+        id: 'album',
+        title: 'Sommer',
+        folderId: 'folder',
+        folder: { id: 'folder', name: 'Ferien' },
+      },
+    ]);
+    const fixture = await render();
+    expect(fixture.nativeElement.querySelector('.folder-navigation').textContent).toContain(
+      'Ferien',
+    );
+    expect(galleries.folders).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.querySelector('.album-folder')).toBeNull();
+  });
 
   it('shows no creation form to a regular user', async () => {
     const fixture = await render();
@@ -153,7 +243,9 @@ describe('Dashboard galleries', () => {
     expect(fixture.nativeElement.querySelector('.gallery-card').textContent).toContain('Winter');
     await filter('Unbekannt');
     expect(fixture.nativeElement.querySelectorAll('.gallery-card')).toHaveLength(0);
-    expect(fixture.nativeElement.textContent).toContain('Keine Alben für diese Filter gefunden.');
+    expect(fixture.nativeElement.textContent).toContain(
+      'Keine Alben für diesen Ordner oder diese Filter gefunden.',
+    );
     await filter('');
     expect(fixture.nativeElement.querySelectorAll('.gallery-card')).toHaveLength(2);
     expect(galleries.list).toHaveBeenCalledTimes(1);
@@ -234,7 +326,9 @@ describe('Dashboard galleries', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelectorAll('.gallery-card')).toHaveLength(0);
-    expect(fixture.nativeElement.textContent).toContain('Keine Alben für diese Filter gefunden.');
+    expect(fixture.nativeElement.textContent).toContain(
+      'Keine Alben für diesen Ordner oder diese Filter gefunden.',
+    );
   });
 
   it('offers only categories used by visible albums and combines category and title filters', async () => {

@@ -43,6 +43,75 @@
           </button>
         }
       </div>
+      <nav class="folder-navigation" aria-label="Albumordner">
+        <button
+          type="button"
+          [attr.aria-pressed]="selectedFolder() === 'all'"
+          (click)="selectedFolder.set('all')"
+        >
+          Alle Alben
+        </button>
+        <button
+          type="button"
+          [attr.aria-pressed]="selectedFolder() === ''"
+          (click)="selectedFolder.set('')"
+        >
+          Ohne Ordner
+        </button>
+        @for (folder of availableFolders(); track folder.id) {
+          <button
+            type="button"
+            [attr.aria-pressed]="selectedFolder() === folder.id"
+            (click)="selectedFolder.set(folder.id)"
+          >
+            📁 {{ folder.name }}
+          </button>
+        }
+        @if (auth.user()?.role === 'admin') {
+          <button
+            class="add-folder"
+            type="button"
+            [attr.aria-expanded]="folderFormOpen()"
+            aria-controls="create-folder"
+            (click)="folderFormOpen.set(!folderFormOpen())"
+          >
+            Ordner anlegen
+          </button>
+        }
+      </nav>
+      @if (auth.user()?.role === 'admin' && folderFormOpen()) {
+        <form
+          id="create-folder"
+          class="folder-form"
+          (ngSubmit)="createFolder()"
+          [attr.aria-busy]="folderSaving()"
+        >
+          <label for="folder-name">Ordnername</label>
+          <input
+            id="folder-name"
+            name="folderName"
+            [(ngModel)]="folderName"
+            required
+            maxlength="80"
+            [disabled]="folderSaving()"
+          />
+          @if (folderError()) {
+            <p class="error" role="alert">{{ folderError() }}</p>
+          }
+          <div class="dialog-actions">
+            <button type="button" (click)="folderFormOpen.set(false)" [disabled]="folderSaving()">
+              Abbrechen
+            </button>
+            <button
+              class="primary"
+              type="submit"
+              [disabled]="folderSaving() || !folderName.trim() || folderName.trim().length > 80"
+            >
+              {{ folderSaving() ? 'Wird angelegt …' : 'Ordner speichern' }}
+            </button>
+          </div>
+        </form>
+      }
       <label for="album-filter">Nach Titel filtern</label>
       <input
         id="album-filter"
@@ -98,11 +167,28 @@
                 <h3>
                   <a [routerLink]="['/galleries', gallery.id]">{{ gallery.title }}</a>
                 </h3>
+                @if (auth.user()?.role === 'admin') {
+                  <div class="album-folder">
+                    <label [for]="'move-' + gallery.id">In Ordner verschieben</label>
+                    <select
+                      #folderSelect
+                      [id]="'move-' + gallery.id"
+                      [ngModel]="gallery.folderId ?? ''"
+                      (ngModelChange)="moveGallery(gallery, $event, folderSelect)"
+                      [disabled]="moving() !== null || loading()"
+                    >
+                      <option value="">Ohne Ordner</option>
+                      @for (folder of availableFolders(); track folder.id) {
+                        <option [value]="folder.id">{{ folder.name }}</option>
+                      }
+                    </select>
+                  </div>
+                }
               </li>
             }
           </ul>
         } @else if (galleries().length) {
-          <p role="status">Keine Alben für diese Filter gefunden.</p>
+          <p role="status">Keine Alben für diesen Ordner oder diese Filter gefunden.</p>
         } @else if (!error()) {
           <div class="welcome">
             <div class="mark" aria-hidden="true">g.</div>
